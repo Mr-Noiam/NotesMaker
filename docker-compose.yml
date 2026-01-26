@@ -1,8 +1,8 @@
-# Development docker-compose configuration
+# Lightweight development docker-compose configuration
 # Run: docker-compose up -d
 
 services:
-  # Container 1: Meeting Bot
+  # Container 1: Meeting Bot (requires Linux for Chrome/PulseAudio)
   meeting-bot:
     build:
       context: ./container1-meeting-bot
@@ -19,6 +19,7 @@ services:
       - HEADLESS=true
       - PROFILE_PATH=/app/profile
       - DISPLAY=:99
+      - DATA_DIR=/data
     ports:
       - "8001:8001"
     networks:
@@ -27,7 +28,7 @@ services:
     privileged: true
     shm_size: '2gb'
 
-  # Container 2: Orchestrator
+  # Container 2: Orchestrator (lightweight Python service)
   orchestrator:
     build:
       context: ./container2-orchestrator
@@ -36,12 +37,11 @@ services:
     hostname: orchestrator
     restart: unless-stopped
     volumes:
-      # Qwen CLI session persistence
-      - ./data/qwen-session:/app/qwen-session
       # Shared data volume (same as meeting-bot)
       - ./shared-data:/data
     environment:
       - BOT_URL=http://meeting-bot:8001
+      - DATA_DIR=/data
     ports:
       - "8000:8000"
     depends_on:
@@ -52,9 +52,3 @@ services:
 networks:
   meetingbot-network:
     driver: bridge
-
-# Shared volumes
-volumes:
-  chrome-profile:
-  qwen-session:
-  shared-data:

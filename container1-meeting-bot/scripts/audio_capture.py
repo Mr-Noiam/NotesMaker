@@ -14,8 +14,9 @@ from pathlib import Path
 
 
 class AudioCapture:
-    def __init__(self, output_dir: str = "/data/audio"):
-        self.output_dir = Path(output_dir)
+    def __init__(self, output_dir: str = None):
+        data_dir = os.environ.get('DATA_DIR', '/data')
+        self.output_dir = Path(output_dir) if output_dir else Path(data_dir) / 'audio'
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.process = None
         self.is_recording = False
@@ -35,23 +36,24 @@ class AudioCapture:
         print(f"[Audio] Starting recording to: {self.current_file}")
 
         try:
-            # FFmpeg command to capture from PulseAudio
+            # FFmpeg command to capture from PulseAudio chrome_output.monitor
+            # This captures audio from Chrome's virtual speaker output
             cmd = [
                 "ffmpeg",
                 "-y",  # Overwrite output file
                 "-f", "pulse",  # PulseAudio input
-                "-i", "default",  # Default audio source
+                "-i", "chrome_output.monitor",  # Monitor source (captures Chrome audio)
                 "-ac", "1",  # Mono audio
-                "-ar", "16000",  # 16kHz sample rate (optimal for Whisper)
+                "-ar", "16000",  # 16kHz sample rate (optimal for whisper.cpp)
                 "-acodec", "pcm_s16le",  # WAV format
                 str(self.current_file)
             ]
 
-            # Alternative command for ALSA if PulseAudio not available
-            cmd_alsa = [
+            # Fallback: try default source if chrome_output not available
+            cmd_fallback = [
                 "ffmpeg",
                 "-y",
-                "-f", "alsa",
+                "-f", "pulse",
                 "-i", "default",
                 "-ac", "1",
                 "-ar", "16000",
@@ -59,21 +61,21 @@ class AudioCapture:
                 str(self.current_file)
             ]
 
-            # Try PulseAudio first, then ALSA
+            # Start process (use start_new_session for cross-platform compatibility)
             try:
                 self.process = subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
-                    preexec_fn=os.setsid
+                    start_new_session=True  # Cross-platform alternative to preexec_fn
                 )
-            except Exception:
-                print("[Audio] PulseAudio failed, trying ALSA...")
+            except Exception as e:
+                print(f"[Audio] Primary source failed ({e}), trying fallback...")
                 self.process = subprocess.Popen(
-                    cmd_alsa,
+                    cmd_fallback,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
-                    preexec_fn=os.setsid
+                    start_new_session=True
                 )
 
             self.is_recording = True
@@ -100,8 +102,9 @@ class AudioCapture:
         print("[Audio] Stopping recording...")
 
         try:
-            # Send SIGINT to stop FFmpeg gracefully
-            os.killpg(os.getpgid(self.process.pid), signal.SIGINT)
+            # Send SIGINT/SIGTERM to stop FFmpeg gracefully
+            # Cross-platform: use terminate() which sends SIGTERM on Unix, TerminateProcess on Windows
+            self.process.send_signal(signal.SIGINT)
 
             # Wait for process to finish
             self.process.wait(timeout=10)
@@ -132,7 +135,7 @@ class AudioCapture:
 
         except subprocess.TimeoutExpired:
             # Force kill if it doesn't stop
-            os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
+            self.process.kill()
             return {"success": False, "message": "Had to force kill recording"}
         except Exception as e:
             print(f"[Audio] Error stopping recording: {e}")

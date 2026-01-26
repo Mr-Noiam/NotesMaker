@@ -22,11 +22,13 @@ class NotesAgent(BaseAgent):
     This agent interfaces with it to generate structured meeting notes from transcripts.
     """
 
-    def __init__(self, orchestrator=None, notes_dir: str = "/data/notes"):
+    def __init__(self, orchestrator=None, notes_dir: str = None):
         super().__init__("NotesAgent", orchestrator)
-        self.notes_dir = Path(notes_dir)
+        # Use environment variable or default
+        data_dir = os.environ.get('DATA_DIR', '/data')
+        self.notes_dir = Path(notes_dir) if notes_dir else Path(data_dir) / 'notes'
         self.notes_dir.mkdir(parents=True, exist_ok=True)
-        self.qwen_session_dir = Path("/app/qwen-session")
+        self.qwen_session_dir = Path(os.environ.get('QWEN_SESSION_DIR', '/app/qwen-session'))
 
     async def execute(self, task: Dict[str, Any]) -> Dict[str, Any]:
         """Execute notes generation tasks"""

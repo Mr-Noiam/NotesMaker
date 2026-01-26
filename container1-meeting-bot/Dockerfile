@@ -3,44 +3,48 @@ FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+ENV DATA_DIR=/data
+ENV PYTHONUNBUFFERED=1
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium-browser \
-    chromium-chromedriver \
     pulseaudio \
     ffmpeg \
     xvfb \
-    x11vnc \
-    fluxbox \
     python3 \
     python3-pip \
-    python3-venv \
     curl \
-    wget \
-    git \
     alsa-utils \
-    libasound2-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install NodeSource repository and Node.js 18.x (required for puppeteer)
+# Install Node.js 18.x
 RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
-    apt-get install -y nodejs
+    apt-get install -y --no-install-recommends nodejs && \
+    rm -rf /var/lib/apt/lists/*
 
-# Install uv (fast Python package manager)
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-ENV PATH="/root/.cargo/bin:$PATH"
+# Install whisper.cpp (lightweight, no torch needed)
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git cmake && \
+    git clone --depth 1 https://github.com/ggerganov/whisper.cpp.git /opt/whisper.cpp && \
+    cd /opt/whisper.cpp && \
+    cmake -B build && \
+    cmake --build build --config Release -j$(nproc) && \
+    bash models/download-ggml-model.sh base.en && \
+    apt-get purge -y build-essential git cmake && \
+    apt-get autoremove -y && \
+    rm -rf /var/lib/apt/lists/*
+ENV PATH="/opt/whisper.cpp/build/bin:$PATH"
+ENV WHISPER_CPP_PATH="/opt/whisper.cpp"
 
 # Create app directory
 WORKDIR /app
 
 # Copy package files and install Node dependencies
-COPY package.json package-lock.json* ./
-RUN npm install
+COPY package.json ./
+RUN npm install --omit=dev && npm cache clean --force
 
-# Copy Python project files
-COPY pyproject.toml ./
-RUN uv pip install --system -e . || pip3 install fastapi uvicorn pydantic openai-whisper torch numpy
+# Install Python dependencies (lightweight - no torch!)
+RUN pip3 install --no-cache-dir fastapi uvicorn pydantic aiofiles python-multipart pydub numpy python-dotenv
 
 # Copy application code
 COPY scripts/ ./scripts/

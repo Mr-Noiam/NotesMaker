@@ -1,149 +1,194 @@
 #!/usr/bin/env python3
 """
-Transcription Module using OpenAI Whisper
+Transcription Module using whisper.cpp
 Converts meeting audio to timestamped text
+Uses whisper.cpp (C++ implementation) - much faster and smaller than Python whisper
 """
 
-import whisper
+import subprocess
 import os
 import json
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Optional
+import tempfile
 
 
 class Transcriber:
-    def __init__(self, model_size: str = "base"):
+    def __init__(self, model_size: str = "base.en"):
         """
-        Initialize Whisper transcriber
+        Initialize whisper.cpp transcriber
 
-        Model sizes:
-        - tiny: Fastest, least accurate (~1GB VRAM)
-        - base: Good balance (~1GB VRAM)
-        - small: Better accuracy (~2GB VRAM)
-        - medium: High accuracy (~5GB VRAM)
-        - large: Best accuracy (~10GB VRAM)
+        Model sizes available:
+        - tiny.en, tiny: Fastest, least accurate (~75MB)
+        - base.en, base: Good balance (~150MB)  <- DEFAULT
+        - small.en, small: Better accuracy (~500MB)
+        - medium.en, medium: High accuracy (~1.5GB)
+        - large: Best accuracy (~3GB)
         """
         self.model_size = model_size
-        self.model = None
-        self.output_dir = Path("/data/transcripts")
+        self.whisper_cpp_path = os.getenv("WHISPER_CPP_PATH", "/opt/whisper.cpp")
+        self.model_path = f"{self.whisper_cpp_path}/models/ggml-{model_size}.bin"
+        data_dir = os.environ.get('DATA_DIR', '/data')
+        self.output_dir = Path(data_dir) / 'transcripts'
         self.output_dir.mkdir(parents=True, exist_ok=True)
-
-    def load_model(self):
-        """Load Whisper model (lazy loading)"""
-        if self.model is None:
-            print(f"[Transcribe] Loading Whisper model: {self.model_size}")
-            self.model = whisper.load_model(self.model_size)
-            print(f"[Transcribe] Model loaded successfully")
 
     def transcribe(self, audio_path: str, language: str = "en") -> dict:
         """
-        Transcribe audio file to text
+        Transcribe audio file to text using whisper.cpp
 
         Args:
-            audio_path: Path to audio file (WAV, MP3, etc.)
+            audio_path: Path to audio file (WAV recommended, 16kHz mono)
             language: Language code (e.g., 'en', 'es', 'fr')
 
         Returns:
             Dictionary with transcription results
         """
-        self.load_model()
-
         audio_path = Path(audio_path)
         if not audio_path.exists():
             return {"success": False, "error": f"Audio file not found: {audio_path}"}
 
         print(f"[Transcribe] Processing: {audio_path}")
 
-        try:
-            # Transcribe with Whisper
-            result = self.model.transcribe(
-                str(audio_path),
-                language=language,
-                task="transcribe",
-                verbose=False,
-                word_timestamps=True
-            )
+        # Check if model exists
+        if not Path(self.model_path).exists():
+            return {"success": False, "error": f"Model not found: {self.model_path}"}
 
-            # Process segments into formatted transcript
-            transcript_text = self._format_transcript(result["segments"])
+        try:
+            # Convert audio to 16kHz WAV if needed (whisper.cpp requirement)
+            wav_file = self._prepare_audio(audio_path)
 
             # Generate output filename
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             base_name = audio_path.stem
-            output_file = self.output_dir / f"{base_name}_transcript.txt"
+            output_txt = self.output_dir / f"{base_name}_transcript.txt"
             output_json = self.output_dir / f"{base_name}_transcript.json"
 
-            # Save text transcript
-            with open(output_file, "w", encoding="utf-8") as f:
-                f.write(transcript_text)
+            # Run whisper.cpp
+            cmd = [
+                f"{self.whisper_cpp_path}/main",
+                "-m", self.model_path,
+                "-f", str(wav_file),
+                "-l", language,
+                "-otxt",  # Output as text
+                "-of", str(self.output_dir / base_name),  # Output file prefix
+                "--print-progress",
+            ]
 
-            # Save detailed JSON
-            with open(output_json, "w", encoding="utf-8") as f:
-                json.dump({
-                    "audio_file": str(audio_path),
-                    "language": result.get("language", language),
-                    "duration": result["segments"][-1]["end"] if result["segments"] else 0,
-                    "text": result["text"],
-                    "segments": result["segments"]
-                }, f, indent=2, ensure_ascii=False)
+            print(f"[Transcribe] Running: {' '.join(cmd)}")
 
-            print(f"[Transcribe] Saved transcript to: {output_file}")
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=600  # 10 minute timeout
+            )
 
-            return {
-                "success": True,
-                "transcript_file": str(output_file),
-                "json_file": str(output_json),
-                "text": result["text"],
-                "language": result.get("language", language),
-                "duration": result["segments"][-1]["end"] if result["segments"] else 0,
-                "segment_count": len(result["segments"])
-            }
+            if result.returncode != 0:
+                print(f"[Transcribe] Error: {result.stderr}")
+                return {"success": False, "error": result.stderr}
 
+            # Read the generated transcript
+            # whisper.cpp outputs to {prefix}.txt
+            whisper_output = self.output_dir / f"{base_name}.txt"
+
+            if whisper_output.exists():
+                with open(whisper_output, "r", encoding="utf-8") as f:
+                    transcript_text = f.read()
+
+                # Rename to our naming convention
+                whisper_output.rename(output_txt)
+
+                # Create formatted transcript
+                formatted_transcript = self._format_transcript(transcript_text)
+                with open(output_txt, "w", encoding="utf-8") as f:
+                    f.write(formatted_transcript)
+
+                # Save JSON metadata
+                with open(output_json, "w", encoding="utf-8") as f:
+                    json.dump({
+                        "audio_file": str(audio_path),
+                        "language": language,
+                        "model": self.model_size,
+                        "text": transcript_text,
+                        "timestamp": datetime.now().isoformat()
+                    }, f, indent=2, ensure_ascii=False)
+
+                print(f"[Transcribe] Saved transcript to: {output_txt}")
+
+                return {
+                    "success": True,
+                    "transcript_file": str(output_txt),
+                    "json_file": str(output_json),
+                    "text": transcript_text,
+                    "language": language
+                }
+            else:
+                return {"success": False, "error": "Whisper.cpp did not generate output file"}
+
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": "Transcription timed out"}
         except Exception as e:
             print(f"[Transcribe] Error: {e}")
             return {"success": False, "error": str(e)}
 
-    def _format_transcript(self, segments: list) -> str:
-        """Format segments into readable transcript with timestamps"""
-        lines = []
-        lines.append("=" * 60)
-        lines.append("MEETING TRANSCRIPT")
-        lines.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        lines.append("=" * 60)
-        lines.append("")
+    def _prepare_audio(self, audio_path: Path) -> Path:
+        """Convert audio to 16kHz mono WAV (required by whisper.cpp)"""
+        # If already a WAV, check if it needs conversion
+        if audio_path.suffix.lower() == ".wav":
+            # Use ffprobe to check format
+            try:
+                result = subprocess.run(
+                    ["ffprobe", "-v", "error", "-show_entries",
+                     "stream=sample_rate,channels", "-of", "json", str(audio_path)],
+                    capture_output=True,
+                    text=True
+                )
+                info = json.loads(result.stdout)
+                streams = info.get("streams", [{}])
+                if streams:
+                    sample_rate = int(streams[0].get("sample_rate", 0))
+                    channels = int(streams[0].get("channels", 0))
+                    if sample_rate == 16000 and channels == 1:
+                        return audio_path  # Already correct format
+            except:
+                pass
 
-        for segment in segments:
-            start_time = self._format_time(segment["start"])
-            end_time = self._format_time(segment["end"])
-            text = segment["text"].strip()
+        # Convert using ffmpeg
+        output_wav = audio_path.parent / f"{audio_path.stem}_16k.wav"
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", str(audio_path),
+            "-ar", "16000",  # 16kHz sample rate
+            "-ac", "1",      # Mono
+            "-c:a", "pcm_s16le",  # 16-bit PCM
+            str(output_wav)
+        ]
 
-            lines.append(f"[{start_time} - {end_time}]")
-            lines.append(f"{text}")
-            lines.append("")
+        subprocess.run(cmd, capture_output=True, check=True)
+        return output_wav
 
-        lines.append("=" * 60)
-        lines.append("END OF TRANSCRIPT")
-        lines.append("=" * 60)
-
+    def _format_transcript(self, text: str) -> str:
+        """Format transcript with header"""
+        lines = [
+            "=" * 60,
+            "MEETING TRANSCRIPT",
+            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            f"Model: whisper.cpp ({self.model_size})",
+            "=" * 60,
+            "",
+            text,
+            "",
+            "=" * 60,
+            "END OF TRANSCRIPT",
+            "=" * 60
+        ]
         return "\n".join(lines)
-
-    def _format_time(self, seconds: float) -> str:
-        """Convert seconds to HH:MM:SS format"""
-        td = timedelta(seconds=seconds)
-        hours, remainder = divmod(td.seconds, 3600)
-        minutes, secs = divmod(remainder, 60)
-        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
-
-    def get_available_models(self) -> list:
-        """List available Whisper models"""
-        return ["tiny", "base", "small", "medium", "large"]
 
 
 class TranscriptionService:
     """Service wrapper for API integration"""
 
-    def __init__(self, model_size: str = "base"):
+    def __init__(self, model_size: str = "base.en"):
         self.transcriber = Transcriber(model_size)
         self.current_job = None
 
@@ -179,9 +224,9 @@ class TranscriptionService:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Whisper Transcription")
+    parser = argparse.ArgumentParser(description="Whisper.cpp Transcription")
     parser.add_argument("audio_file", help="Path to audio file")
-    parser.add_argument("--model", default="base", choices=["tiny", "base", "small", "medium", "large"])
+    parser.add_argument("--model", default="base.en", help="Model size")
     parser.add_argument("--language", default="en", help="Language code")
     args = parser.parse_args()
 
@@ -194,8 +239,6 @@ if __name__ == "__main__":
 
     if result["success"]:
         print(f"Transcript saved to: {result['transcript_file']}")
-        print(f"Duration: {result['duration']:.1f} seconds")
-        print(f"Segments: {result['segment_count']}")
         print(f"\nPreview:\n{result['text'][:500]}...")
     else:
         print(f"Error: {result['error']}")

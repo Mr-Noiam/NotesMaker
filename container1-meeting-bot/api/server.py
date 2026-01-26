@@ -257,7 +257,8 @@ async def transcribe_sync(request: TranscribeRequest):
 @app.get("/files/audio")
 async def list_audio_files():
     """List recorded audio files"""
-    audio_dir = Path("/data/audio")
+    data_dir = os.environ.get('DATA_DIR', '/data')
+    audio_dir = Path(data_dir) / 'audio'
     files = []
 
     if audio_dir.exists():
@@ -275,7 +276,8 @@ async def list_audio_files():
 @app.get("/files/transcripts")
 async def list_transcripts():
     """List transcript files"""
-    transcript_dir = Path("/data/transcripts")
+    data_dir = os.environ.get('DATA_DIR', '/data')
+    transcript_dir = Path(data_dir) / 'transcripts'
     files = []
 
     if transcript_dir.exists():
@@ -293,7 +295,8 @@ async def list_transcripts():
 @app.get("/files/transcript/{filename}")
 async def get_transcript(filename: str):
     """Get transcript content"""
-    transcript_path = Path("/data/transcripts") / filename
+    data_dir = os.environ.get('DATA_DIR', '/data')
+    transcript_path = Path(data_dir) / 'transcripts' / filename
 
     if not transcript_path.exists():
         raise HTTPException(status_code=404, detail="Transcript not found")
