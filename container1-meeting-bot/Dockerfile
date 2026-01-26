@@ -16,14 +16,16 @@ RUN apt-get update && apt-get install -y \
     python3 \
     python3-pip \
     python3-venv \
-    nodejs \
-    npm \
     curl \
     wget \
     git \
     alsa-utils \
     libasound2-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# Install NodeSource repository and Node.js 18.x (required for puppeteer)
+RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
+    apt-get install -y nodejs
 
 # Install uv (fast Python package manager)
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
