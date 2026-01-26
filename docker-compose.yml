@@ -1,0 +1,62 @@
+version: '3.8'
+
+# Development docker-compose configuration
+# Run: docker-compose up -d
+
+services:
+  # Container 1: Meeting Bot
+  meeting-bot:
+    build:
+      context: ./container1-meeting-bot
+      dockerfile: Dockerfile
+    container_name: meeting-bot
+    hostname: meeting-bot
+    restart: unless-stopped
+    volumes:
+      # Chrome profile persistence
+      - ./data/chrome-profile:/app/profile
+      # Shared data volume
+      - ./shared-data:/data
+    environment:
+      - HEADLESS=true
+      - PROFILE_PATH=/app/profile
+      - DISPLAY=:99
+    ports:
+      - "8001:8001"
+    networks:
+      - meetingbot-network
+    # Required for PulseAudio/audio capture
+    privileged: true
+    shm_size: '2gb'
+
+  # Container 2: Orchestrator
+  orchestrator:
+    build:
+      context: ./container2-orchestrator
+      dockerfile: Dockerfile
+    container_name: orchestrator
+    hostname: orchestrator
+    restart: unless-stopped
+    volumes:
+      # Qwen CLI session persistence
+      - ./data/qwen-session:/app/qwen-session
+      # Shared data volume (same as meeting-bot)
+      - ./shared-data:/data
+    environment:
+      - BOT_URL=http://meeting-bot:8001
+    ports:
+      - "8000:8000"
+    depends_on:
+      - meeting-bot
+    networks:
+      - meetingbot-network
+
+networks:
+  meetingbot-network:
+    driver: bridge
+
+# Shared volumes
+volumes:
+  chrome-profile:
+  qwen-session:
+  shared-data:

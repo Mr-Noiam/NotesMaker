@@ -1,0 +1,18 @@
+{
+  "name": "meeting-bot",
+  "version": "1.0.0",
+  "description": "Headless browser bot to join Google Meet meetings",
+  "main": "scripts/join_meeting.js",
+  "scripts": {
+    "join": "node scripts/join_meeting.js",
+    "test": "node scripts/test_browser.js"
+  },
+  "dependencies": {
+    "puppeteer": "^21.0.0",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1"
+  }
+}

@@ -1,7 +1,55 @@
 [project]
 name = "notes-maker"
 version = "0.1.0"
-description = "Add your description here"
+description = "Meeting Notes Bot - Joins Google Meet, records, transcribes, generates notes"
 readme = "README.md"
-requires-python = ">=3.13"
-dependencies = []
+requires-python = ">=3.11"
+dependencies = [
+    # API Server
+    "fastapi>=0.109.0",
+    "uvicorn>=0.27.0",
+    "pydantic>=2.5.3",
+
+    # HTTP client
+    "httpx>=0.26.0",
+    "aiohttp>=3.9.1",
+
+    # Whisper for transcription
+    "openai-whisper>=20231117",
+    "torch>=2.1.2",
+    "torchaudio>=2.1.2",
+
+    # Audio processing
+    "pydub>=0.25.1",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.3",
+
+    # Agent framework (for orchestrator)
+    "langgraph>=0.0.26",
+    "langchain>=0.1.4",
+    "langchain-core>=0.1.14",
+
+    # Database & Queue (production)
+    "redis>=5.0.1",
+    "sqlalchemy>=2.0.25",
+
+    # Utilities
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0.1",
+    "aiofiles>=23.2.1",
+    "python-multipart>=0.0.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+]

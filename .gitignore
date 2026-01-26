@@ -9,6 +9,42 @@ wheels/
 # Virtual environments
 .venv
 
-
-
+# Claude Code
 .claude/
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Data directories (contain sensitive/large files)
+data/
+shared-data/
+*.wav
+*.mp3
+
+# Chrome profile (contains login credentials)
+container1-meeting-bot/profile/
+
+# Qwen CLI session
+container2-orchestrator/qwen-session/
+
+# Node modules
+node_modules/
+
+# SSL certificates
+nginx/ssl/
+
+# Logs
+*.log
+logs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
