@@ -1,0 +1,57 @@
+# Chrome Login Setup - Use this to login to Google account
+# Run: docker-compose -f docker-compose.setup.yml up
+# Then open: http://localhost:6080 in your browser
+# Login to Google, then Ctrl+C to stop
+
+services:
+  chrome-setup:
+    image: notesmaker-meetingbot:latest
+    container_name: chrome-setup
+    volumes:
+      - ./data/chrome-profile:/app/profile
+    environment:
+      - DISPLAY=:99
+    ports:
+      - "6080:6080"
+    privileged: true
+    shm_size: '2gb'
+    command: |
+      bash -c "
+        # Start Xvfb
+        Xvfb :99 -screen 0 1920x1080x24 &
+        sleep 2
+
+        # Install and start noVNC for browser access
+        apt-get update && apt-get install -y x11vnc novnc websockify
+
+        # Start x11vnc
+        x11vnc -display :99 -forever -nopw -shared &
+        sleep 2
+
+        # Start noVNC web server
+        websockify --web=/usr/share/novnc/ 6080 localhost:5900 &
+        sleep 2
+
+        echo ''
+        echo '============================================'
+        echo '  Chrome Login Setup Ready!'
+        echo '============================================'
+        echo ''
+        echo '  Open in your browser: http://localhost:6080'
+        echo '  Click Connect, then login to Google'
+        echo ''
+        echo '  When done, press Ctrl+C to exit'
+        echo '============================================'
+        echo ''
+
+        # Start Chrome
+        /opt/chromium/chrome-linux/chrome \
+          --no-sandbox \
+          --disable-gpu \
+          --user-data-dir=/app/profile \
+          --window-size=1920,1080 \
+          https://accounts.google.com
+
+        # Keep running
+        wait
+      "

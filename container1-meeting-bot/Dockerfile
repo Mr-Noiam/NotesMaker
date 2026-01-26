@@ -2,21 +2,53 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 ENV DATA_DIR=/data
 ENV PYTHONUNBUFFERED=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium-browser \
+# Install system dependencies with Chromium from Debian repos (not snap)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    gnupg \
+    ca-certificates \
     pulseaudio \
     ffmpeg \
     xvfb \
     python3 \
     python3-pip \
     curl \
+    wget \
+    unzip \
     alsa-utils \
+    fonts-liberation \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libatspi2.0-0 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libxrandr2 \
+    xdg-utils \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Chromium from Playwright's CDN (works reliably in Docker)
+RUN curl -LO https://playwright.azureedge.net/builds/chromium/1140/chromium-linux.zip && \
+    mkdir -p /opt/chromium && \
+    unzip chromium-linux.zip -d /opt/chromium && \
+    rm chromium-linux.zip && \
+    ln -s /opt/chromium/chrome-linux/chrome /usr/bin/chromium && \
+    chmod +x /opt/chromium/chrome-linux/chrome
+
+ENV PUPPETEER_EXECUTABLE_PATH=/opt/chromium/chrome-linux/chrome
 
 # Install Node.js 18.x
 RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - && \
