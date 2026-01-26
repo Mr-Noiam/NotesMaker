@@ -63,9 +63,14 @@ class Transcriber:
             output_txt = self.output_dir / f"{base_name}_transcript.txt"
             output_json = self.output_dir / f"{base_name}_transcript.json"
 
-            # Run whisper.cpp
+            # Run whisper.cpp (cmake build puts binaries in build/bin/)
+            whisper_bin = f"{self.whisper_cpp_path}/build/bin/whisper-cli"
+            # Fallback to old location if cmake build doesn't exist
+            if not Path(whisper_bin).exists():
+                whisper_bin = f"{self.whisper_cpp_path}/main"
+
             cmd = [
-                f"{self.whisper_cpp_path}/main",
+                whisper_bin,
                 "-m", self.model_path,
                 "-f", str(wav_file),
                 "-l", language,

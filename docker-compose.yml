@@ -4,9 +4,7 @@
 services:
   # Container 1: Meeting Bot (requires Linux for Chrome/PulseAudio)
   meeting-bot:
-    build:
-      context: ./container1-meeting-bot
-      dockerfile: Dockerfile
+    image: notesmaker-meetingbot:latest
     container_name: meeting-bot
     hostname: meeting-bot
     restart: unless-stopped
@@ -30,9 +28,7 @@ services:
 
   # Container 2: Orchestrator (lightweight Python service)
   orchestrator:
-    build:
-      context: ./container2-orchestrator
-      dockerfile: Dockerfile
+    image: notesmaker-orchestrator:latest
     container_name: orchestrator
     hostname: orchestrator
     restart: unless-stopped
